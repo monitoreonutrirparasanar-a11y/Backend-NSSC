@@ -1,0 +1,29 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "nssc-backend"
+version = "0.1.0"
+description = "Backend FastAPI para NSSC"
+requires-python = ">=3.10"
+dependencies = [
+  "email-validator",
+  "fastapi",
+  "firebase-admin",
+  "passlib[bcrypt]",
+  "pydantic-settings",
+  "python-jose[cryptography]",
+  "python-multipart",
+  "uvicorn[standard]",
+]
+
+[project.optional-dependencies]
+dev = [
+  "httpx",
+  "pytest",
+]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]

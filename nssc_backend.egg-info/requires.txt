@@ -1,0 +1,12 @@
+email-validator
+fastapi
+firebase-admin
+passlib[bcrypt]
+pydantic-settings
+python-jose[cryptography]
+python-multipart
+uvicorn[standard]
+
+[dev]
+httpx
+pytest

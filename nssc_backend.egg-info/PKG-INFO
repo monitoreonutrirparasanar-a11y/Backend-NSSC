@@ -1,0 +1,16 @@
+Metadata-Version: 2.4
+Name: nssc-backend
+Version: 0.1.0
+Summary: Backend FastAPI para NSSC
+Requires-Python: >=3.10
+Requires-Dist: email-validator
+Requires-Dist: fastapi
+Requires-Dist: firebase-admin
+Requires-Dist: passlib[bcrypt]
+Requires-Dist: pydantic-settings
+Requires-Dist: python-jose[cryptography]
+Requires-Dist: python-multipart
+Requires-Dist: uvicorn[standard]
+Provides-Extra: dev
+Requires-Dist: httpx; extra == "dev"
+Requires-Dist: pytest; extra == "dev"
