@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import base64
+import json
 from copy import deepcopy
 from functools import lru_cache
 from pathlib import Path
@@ -49,15 +51,25 @@ class InMemoryStore:
 
 
 class FirestoreStore:
-    def __init__(self, project_id: str, credentials_path: str) -> None:
+    def __init__(
+        self,
+        project_id: str,
+        *,
+        credentials_path: str | None = None,
+        credentials_dict: dict[str, object] | None = None,
+    ) -> None:
         if firebase_admin is None or credentials is None or firestore is None:
             raise RuntimeError("firebase-admin no está instalado.")
 
+        if credentials_dict is not None:
+            cred = credentials.Certificate(credentials_dict)
+        elif credentials_path:
+            cred = credentials.Certificate(credentials_path)
+        else:
+            raise ValueError("Se requiere credentials_path o credentials_dict.")
+
         if not firebase_admin._apps:
-            firebase_admin.initialize_app(
-                credentials.Certificate(credentials_path),
-                {"projectId": project_id},
-            )
+            firebase_admin.initialize_app(cred, {"projectId": project_id})
 
         self._client = firestore.client()
 
@@ -103,15 +115,44 @@ def _resolve_credentials_path(raw: str) -> str:
     return str((backend_dir / path).resolve())
 
 
+def _service_account_dict_from_settings() -> dict[str, object] | None:
+    raw_json = settings.firebase_service_account_json.strip()
+    if raw_json:
+        try:
+            parsed = json.loads(raw_json)
+            if isinstance(parsed, dict):
+                return parsed
+        except json.JSONDecodeError:
+            return None
+
+    raw_b64 = settings.firebase_service_account_b64.strip()
+    if raw_b64:
+        try:
+            decoded = base64.b64decode(raw_b64).decode("utf-8")
+            parsed = json.loads(decoded)
+            if isinstance(parsed, dict):
+                return parsed
+        except (ValueError, UnicodeDecodeError, json.JSONDecodeError):
+            return None
+
+    return None
+
+
 @lru_cache
 def get_store() -> InMemoryStore | FirestoreStore:
-    if settings.firebase_credentials_path:
-        try:
-            return FirestoreStore(
-                project_id=settings.firebase_project_id,
-                credentials_path=_resolve_credentials_path(settings.firebase_credentials_path),
-            )
-        except Exception:
-            return InMemoryStore()
+    cred_dict = _service_account_dict_from_settings()
+    cred_path: str | None = None
+    if cred_dict is None and settings.firebase_credentials_path.strip():
+        cred_path = _resolve_credentials_path(settings.firebase_credentials_path.strip())
 
-    return InMemoryStore()
+    if cred_dict is None and cred_path is None:
+        return InMemoryStore()
+
+    try:
+        return FirestoreStore(
+            settings.firebase_project_id,
+            credentials_path=cred_path,
+            credentials_dict=cred_dict,
+        )
+    except Exception:
+        return InMemoryStore()

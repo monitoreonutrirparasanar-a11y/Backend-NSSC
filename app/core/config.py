@@ -1,5 +1,8 @@
+import json
+import os
 from functools import lru_cache
 
+from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -16,6 +19,8 @@ class Settings(BaseSettings):
     ]
     firebase_project_id: str = "nssc-ac270"
     firebase_credentials_path: str = ""
+    firebase_service_account_json: str = ""
+    firebase_service_account_b64: str = ""
 
     model_config = SettingsConfigDict(
         env_file=".env",
@@ -23,6 +28,25 @@ class Settings(BaseSettings):
         case_sensitive=False,
         extra="ignore",
     )
+
+    @field_validator("cors_origins", mode="before")
+    @classmethod
+    def parse_cors_origins(cls, value: object) -> object:
+        if isinstance(value, str) and value.strip().startswith("["):
+            try:
+                return json.loads(value)
+            except json.JSONDecodeError:
+                return value
+        return value
+
+    def effective_cors_origins(self) -> list[str]:
+        origins = list(self.cors_origins)
+        render_url = os.getenv("RENDER_EXTERNAL_URL")
+        if render_url:
+            base = render_url.rstrip("/")
+            if base not in origins:
+                origins.append(base)
+        return origins
 
 
 @lru_cache

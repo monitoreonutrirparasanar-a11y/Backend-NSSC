@@ -1,3 +1,5 @@
+from uuid import uuid4
+
 from fastapi.testclient import TestClient
 
 from app.core.datastore import get_store
@@ -33,17 +35,18 @@ def test_admin_can_create_user() -> None:
         )
         access_token = login_response.json()["tokens"]["accessToken"]
 
+        doc = uuid4().hex[:12]
         create_response = client.post(
             "/api/v1/users",
             headers={"Authorization": f"Bearer {access_token}"},
             json={
                 "fullName": "Usuario de prueba",
-                "documentNumber": "123456789",
+                "documentNumber": doc,
                 "documentType": "CC",
-                "email": "prueba@nssc.com",
+                "email": f"prueba-{doc}@nssc.com",
                 "phone": "",
                 "roleId": "role-prof-zonal",
-                "initialPassword": "123456789",
+                "initialPassword": doc,
             },
         )
 
