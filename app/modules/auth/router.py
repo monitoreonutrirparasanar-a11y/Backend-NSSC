@@ -43,8 +43,12 @@ def login(payload: LoginRequest, store: StoreDependency):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Credenciales inválidas.")
 
     role = get_role_or_404(store, user["role_id"])
+    base_user = serialize_user_response(user, role)
     return LoginResponse(
-        user=serialize_user_response(user, role),
+        user=MeResponse(
+            **base_user.model_dump(),
+            permissions=list(role.get("permissions") or []),
+        ),
         tokens=TokenPair(
             access_token=create_access_token(user["id"]),
             refresh_token=create_refresh_token(user["id"]),

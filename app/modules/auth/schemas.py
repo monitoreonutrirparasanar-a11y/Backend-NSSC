@@ -21,10 +21,11 @@ class TokenPair(CamelModel):
     refresh_token: str
 
 
-class LoginResponse(CamelModel):
-    user: UserResponse
-    tokens: TokenPair
-
-
 class MeResponse(UserResponse):
     permissions: list[str]
+
+
+class LoginResponse(CamelModel):
+    """Mismo usuario que `/auth/me` (incluye permisos del rol) para que el cliente no falle al armar la sesión."""
+    user: MeResponse
+    tokens: TokenPair

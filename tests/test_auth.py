@@ -15,7 +15,10 @@ def test_admin_login_and_me() -> None:
         )
 
         assert login_response.status_code == 200
-        access_token = login_response.json()["tokens"]["accessToken"]
+        body = login_response.json()
+        access_token = body["tokens"]["accessToken"]
+        assert "permissions" in body["user"]
+        assert isinstance(body["user"]["permissions"], list)
 
         me_response = client.get(
             "/api/v1/auth/me",
