@@ -17,11 +17,30 @@ router = APIRouter(prefix="/vehicle-requests", tags=["vehicle-requests"])
 ROLE_PROF_OPERATIVO = "role-prof-zonal"
 
 
+def _contact_from_user(user: dict) -> str:
+    phone = (user.get("phone") or "").strip()
+    email = (user.get("email") or "").strip()
+    parts = [p for p in (phone, email) if p]
+    return " · ".join(parts)
+
+
+def _sees_all_vehicle_requests(current_user: dict) -> bool:
+    """Administrador ve todas las solicitudes; el resto solo las que él registró."""
+    role = current_user["role"]
+    perms = set(role.get("permissions") or [])
+    if "users:manage" in perms:
+        return True
+    if current_user.get("role_id") == "role-admin":
+        return True
+    if (role.get("name") or "").strip() == "Administrador":
+        return True
+    return False
+
+
 def _can_manage_vehicle_request(current_user: dict, request: dict) -> bool:
     if current_user["id"] == request.get("requester_user_id"):
         return True
-    permissions = set(current_user["role"]["permissions"])
-    return "users:manage" in permissions
+    return _sees_all_vehicle_requests(current_user)
 
 
 def serialize_request(
@@ -58,9 +77,13 @@ def serialize_request(
 
 
 @router.get("", response_model=list[VehicleRequestResponse])
-def list_vehicle_requests(store: StoreDependency, _: CurrentUserDependency):
+def list_vehicle_requests(store: StoreDependency, current_user: CurrentUserDependency):
     users_by_id = {user["id"]: user for user in store.list("users")}
-    return [serialize_request(request, users_by_id=users_by_id) for request in store.list("vehicle_requests")]
+    requests = store.list("vehicle_requests")
+    if not _sees_all_vehicle_requests(current_user):
+        uid = current_user["id"]
+        requests = [r for r in requests if r.get("requester_user_id") == uid]
+    return [serialize_request(request, users_by_id=users_by_id) for request in requests]
 
 
 @router.get("/professional-candidates", response_model=list[UserResponse])
@@ -118,7 +141,7 @@ def create_vehicle_request(
     purpose = (payload.purpose or "").strip() or "Solicitud de vehículo"
     service_start_time = (payload.service_start_time or "").strip()
     service_end_time = (payload.service_end_time or "").strip()
-    contact = (payload.contact or "").strip()
+    contact = _contact_from_user(requested_for_user)
 
     vehicle_request = store.create(
         "vehicle_requests",
@@ -171,6 +194,11 @@ def update_vehicle_request(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="Solo puedes asignar solicitudes a usuarios de menor rango.",
             )
+
+    target_for_id = data.get("requested_for_user_id", request["requested_for_user_id"])
+    target_user = store.get("users", target_for_id)
+    if target_user:
+        data["contact"] = _contact_from_user(target_user)
 
     updated = store.update("vehicle_requests", request_id, data)
     return serialize_request(updated, store=store)
