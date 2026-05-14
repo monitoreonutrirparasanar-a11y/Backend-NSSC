@@ -26,6 +26,8 @@ class UserResponse(CamelModel):
     full_name: str
     document_number: str
     email: EmailStr
+    phone: str = ""
+    role_id: str
     role_name: str
     hierarchy_level: int
     must_change_password: bool

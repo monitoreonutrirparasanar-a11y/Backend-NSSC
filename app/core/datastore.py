@@ -49,6 +49,11 @@ class InMemoryStore:
         current_document.update(payload)
         return deepcopy(current_document)
 
+    def delete(self, collection: str, document_id: str) -> None:
+        if document_id not in self._collections[collection]:
+            raise KeyError(f"No existe el documento {document_id} en {collection}.")
+        del self._collections[collection][document_id]
+
 
 class FirestoreStore:
     def __init__(
@@ -105,6 +110,13 @@ class FirestoreStore:
         if not document:
             raise KeyError(f"No existe el documento {document_id} en {collection}.")
         return document
+
+    def delete(self, collection: str, document_id: str) -> None:
+        ref = self._client.collection(collection).document(document_id)
+        snapshot = ref.get()
+        if not snapshot.exists:
+            raise KeyError(f"No existe el documento {document_id} en {collection}.")
+        ref.delete()
 
 
 def _resolve_credentials_path(raw: str) -> str:

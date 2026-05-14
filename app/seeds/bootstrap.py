@@ -1,6 +1,7 @@
 from copy import deepcopy
 
 from app.core.security import hash_password
+from app.seeds.nssc_personnel import build_nssc_personnel_users
 
 
 def build_seed_data() -> dict[str, dict[str, dict]]:
@@ -23,18 +24,27 @@ def build_seed_data() -> dict[str, dict[str, dict]]:
             "permissions": ["vehicle_requests:create"],
             "is_active": True,
         },
+        "role-lider-solicita": {
+            "id": "role-lider-solicita",
+            "name": "Personal que puede solicitar",
+            "code": "SOLICITA_VEHIC",
+            "hierarchy_level": 2,
+            "description": "Líderes y coordinadores que registran solicitudes para personal operativo.",
+            "permissions": ["vehicle_requests:create"],
+            "is_active": True,
+        },
         "role-prof-zonal": {
             "id": "role-prof-zonal",
-            "name": "Profesional integral zonal",
-            "code": "PROF_ZONAL",
+            "name": "Profesional operativo (solicitado)",
+            "code": "PROF_OPERATIVO",
             "hierarchy_level": 3,
-            "description": "Usuario operativo territorial.",
+            "description": "Personal a quien se le puede solicitar transporte u otros trámites logísticos.",
             "permissions": [],
             "is_active": True,
         },
     }
 
-    users = {
+    users: dict[str, dict] = {
         "user-admin": {
             "id": "user-admin",
             "full_name": "Administrador inicial",
@@ -47,31 +57,8 @@ def build_seed_data() -> dict[str, dict[str, dict]]:
             "must_change_password": False,
             "is_active": True,
         },
-        "user-maria-foronda": {
-            "id": "user-maria-foronda",
-            "full_name": "Maria Alejandra Foronda Velasquez",
-            "document_type": "CC",
-            "document_number": "3128231253",
-            "email": "maria.foronda@nssc.com",
-            "phone": "",
-            "role_id": "role-prof-zonal",
-            "password_hash": hash_password("3128231253"),
-            "must_change_password": True,
-            "is_active": True,
-        },
-        "user-juan-gallego": {
-            "id": "user-juan-gallego",
-            "full_name": "Juan Esteban Gallego Marin",
-            "document_type": "CC",
-            "document_number": "3125116854",
-            "email": "juan.gallego@nssc.com",
-            "phone": "",
-            "role_id": "role-prof-zonal",
-            "password_hash": hash_password("3125116854"),
-            "must_change_password": True,
-            "is_active": True,
-        },
     }
+    users.update(build_nssc_personnel_users())
 
     return deepcopy(
         {
