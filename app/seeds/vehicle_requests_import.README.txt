@@ -1,0 +1,19 @@
+Importación local (seeder) — sin desplegar
+==========================================
+
+1. Guarde su Excel del tablero como:
+     backend/vehicle_requests_import.xlsx
+   (también sirve app/seeds/vehicle_requests_import.xlsx)
+
+2. Desde backend/ con .env apuntando a Firebase:
+
+   pip install openpyxl
+   python seeder.py --dry-run
+   python seeder.py
+
+3. Columnas del export (encabezados truncados en Excel también valen):
+   ID, Responsable, Profesional, Fecha solicitud, Fecha uso,
+   Hora inicio, Hora fin, Origen, Tipo de servicio, Destino,
+   Contacto, Observaciones, Estado
+
+4. Las solicitudes no se borran desde la app; solo manualmente en Firebase.

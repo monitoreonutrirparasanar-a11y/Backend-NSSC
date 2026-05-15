@@ -239,24 +239,17 @@ def update_vehicle_request(
     return serialize_request(updated, store=store)
 
 
-@router.delete("/{request_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete("/{request_id}", status_code=status.HTTP_403_FORBIDDEN)
 def delete_vehicle_request(
     request_id: str,
-    current_user: CurrentUserDependency,
-    store: StoreDependency,
+    _current_user: CurrentUserDependency,
+    _store: StoreDependency,
 ):
-    request = store.get("vehicle_requests", request_id)
-    if not request:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Solicitud no encontrada.")
-
-    if not _can_manage_vehicle_request(current_user, request):
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="No tienes permisos para eliminar esta solicitud.",
-        )
-
-    try:
-        store.delete("vehicle_requests", request_id)
-    except KeyError:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Solicitud no encontrada.") from None
-    return None
+    """Eliminación deshabilitada: las solicitudes solo se retiran manualmente en Firebase."""
+    raise HTTPException(
+        status_code=status.HTTP_403_FORBIDDEN,
+        detail=(
+            "Las solicitudes de vehículo no pueden eliminarse desde la aplicación. "
+            "Si debe retirar un registro, hágalo en la consola de Firebase."
+        ),
+    )
