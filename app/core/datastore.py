@@ -2,12 +2,16 @@ from __future__ import annotations
 
 import base64
 import json
+import logging
+import os
 from copy import deepcopy
 from functools import lru_cache
 from pathlib import Path
 from uuid import uuid4
 
 from app.core.config import settings
+
+logger = logging.getLogger(__name__)
 from app.seeds.bootstrap import build_seed_data
 
 try:
@@ -127,27 +131,41 @@ def _resolve_credentials_path(raw: str) -> str:
     return str((backend_dir / path).resolve())
 
 
+def _parse_service_account_payload(raw: str) -> dict[str, object] | None:
+    """Acepta JSON en texto plano o el mismo JSON codificado en base64."""
+    text = raw.strip()
+    if not text:
+        return None
+    if text.startswith("{"):
+        try:
+            parsed = json.loads(text)
+            return parsed if isinstance(parsed, dict) else None
+        except json.JSONDecodeError:
+            return None
+    try:
+        decoded = base64.b64decode(text).decode("utf-8")
+        parsed = json.loads(decoded)
+        return parsed if isinstance(parsed, dict) else None
+    except (ValueError, UnicodeDecodeError, json.JSONDecodeError):
+        return None
+
+
 def _service_account_dict_from_settings() -> dict[str, object] | None:
     raw_json = settings.firebase_service_account_json.strip()
     if raw_json:
-        try:
-            parsed = json.loads(raw_json)
-            if isinstance(parsed, dict):
-                return parsed
-        except json.JSONDecodeError:
-            return None
+        creds = _parse_service_account_payload(raw_json)
+        if creds:
+            return creds
 
     raw_b64 = settings.firebase_service_account_b64.strip()
     if raw_b64:
-        try:
-            decoded = base64.b64decode(raw_b64).decode("utf-8")
-            parsed = json.loads(decoded)
-            if isinstance(parsed, dict):
-                return parsed
-        except (ValueError, UnicodeDecodeError, json.JSONDecodeError):
-            return None
+        return _parse_service_account_payload(raw_b64)
 
     return None
+
+
+def _running_on_render() -> bool:
+    return bool(os.getenv("RENDER_EXTERNAL_URL"))
 
 
 @lru_cache
@@ -158,13 +176,51 @@ def get_store() -> InMemoryStore | FirestoreStore:
         cred_path = _resolve_credentials_path(settings.firebase_credentials_path.strip())
 
     if cred_dict is None and cred_path is None:
+        if _running_on_render():
+            raise RuntimeError(
+                "En Render debe configurar FIREBASE_SERVICE_ACCOUNT_JSON o "
+                "FIREBASE_SERVICE_ACCOUNT_B64 (y FIREBASE_PROJECT_ID=nssc-ac270). "
+                "Sin credenciales el API no puede usar la misma base que el seeder local."
+            )
+        logger.warning(
+            "Sin credenciales Firebase: usando InMemoryStore (solo desarrollo local). "
+            "Los datos del seeder en Firestore no se verán aquí."
+        )
         return InMemoryStore()
 
     try:
-        return FirestoreStore(
+        store = FirestoreStore(
             settings.firebase_project_id,
             credentials_path=cred_path,
             credentials_dict=cred_dict,
         )
-    except Exception:
+        logger.info("Firestore conectado (proyecto %s).", settings.firebase_project_id)
+        return store
+    except Exception as exc:
+        if _running_on_render():
+            raise RuntimeError(f"No se pudo conectar a Firestore: {exc}") from exc
+        logger.warning("Firestore no disponible, usando InMemoryStore: %s", exc)
         return InMemoryStore()
+
+
+def describe_store(store: InMemoryStore | FirestoreStore) -> dict[str, str | int]:
+    """Metadatos para diagnóstico (health)."""
+    if isinstance(store, FirestoreStore):
+        try:
+            count = len(store.list("vehicle_requests"))
+        except Exception:
+            count = -1
+        return {
+            "backend": "firestore",
+            "firebase_project_id": settings.firebase_project_id,
+            "vehicle_requests_count": count,
+        }
+    return {
+        "backend": "memory",
+        "firebase_project_id": settings.firebase_project_id,
+        "vehicle_requests_count": len(store.list("vehicle_requests")),
+        "warning": (
+            "API en memoria: no es la misma base que Firestore. "
+            "Configure credenciales Firebase en el servidor."
+        ),
+    }

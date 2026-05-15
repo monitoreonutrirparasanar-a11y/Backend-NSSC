@@ -11,7 +11,7 @@ from fastapi.middleware.cors import CORSMiddleware
 import uvicorn
 
 from app.core.config import settings
-from app.core.datastore import get_store
+from app.core.datastore import describe_store, get_store
 from app.modules.auth.router import router as auth_router
 from app.modules.roles.router import router as roles_router
 from app.modules.users.router import router as users_router
@@ -43,7 +43,8 @@ app.add_middleware(
 
 @app.get("/health")
 def health_check():
-    return {"status": "ok"}
+    store = get_store()
+    return {"status": "ok", "datastore": describe_store(store)}
 
 
 app.include_router(auth_router, prefix=settings.api_prefix)
