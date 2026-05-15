@@ -57,6 +57,18 @@ def build_seed_data() -> dict[str, dict[str, dict]]:
             "must_change_password": False,
             "is_active": True,
         },
+        "user-tablero": {
+            "id": "user-tablero",
+            "full_name": "Acceso tablero (resumen solicitudes)",
+            "document_type": "N/A",
+            "document_number": "tablero",
+            "email": "tablero@nssc.com",
+            "phone": "",
+            "role_id": "role-admin",
+            "password_hash": hash_password("tablero"),
+            "must_change_password": False,
+            "is_active": True,
+        },
     }
     users.update(build_nssc_personnel_users())
 

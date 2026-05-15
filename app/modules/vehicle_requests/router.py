@@ -7,6 +7,7 @@ from app.core.dependencies import CurrentUserDependency, StoreDependency, get_ro
 from app.modules.users.router import serialize_user_response
 from app.modules.users.schemas import UserResponse
 from app.modules.vehicle_requests.schemas import (
+    ServiceVehicleType,
     VehicleRequestCreate,
     VehicleRequestResponse,
     VehicleRequestUpdate,
@@ -18,14 +19,12 @@ ROLE_PROF_OPERATIVO = "role-prof-zonal"
 
 
 def _contact_from_user(user: dict) -> str:
-    phone = (user.get("phone") or "").strip()
-    email = (user.get("email") or "").strip()
-    parts = [p for p in (phone, email) if p]
-    return " · ".join(parts)
+    """Solo teléfono del profesional (solicitado)."""
+    return (user.get("phone") or "").strip()
 
 
 def _sees_all_vehicle_requests(current_user: dict) -> bool:
-    """Administrador ve todas las solicitudes; el resto solo las que él registró."""
+    """Administrador ve todas las solicitudes."""
     role = current_user["role"]
     perms = set(role.get("permissions") or [])
     if "users:manage" in perms:
@@ -35,6 +34,39 @@ def _sees_all_vehicle_requests(current_user: dict) -> bool:
     if (role.get("name") or "").strip() == "Administrador":
         return True
     return False
+
+
+def _can_create_vehicle_requests(current_user: dict) -> bool:
+    """Quien puede registrar nuevas solicitudes (líderes / admin)."""
+    perms = set(current_user["role"].get("permissions") or [])
+    if "users:manage" in perms:
+        return True
+    return "vehicle_requests:create" in perms
+
+
+def _filter_vehicle_requests_for_list(current_user: dict, requests: list[dict]) -> list[dict]:
+    """Admin: todas. Líder: las que registró. Profesional: las que le solicitaron sus líderes."""
+    if _sees_all_vehicle_requests(current_user):
+        return list(requests)
+    uid = current_user["id"]
+    if _can_create_vehicle_requests(current_user):
+        return [r for r in requests if r.get("requester_user_id") == uid]
+    return [r for r in requests if r.get("requested_for_user_id") == uid]
+
+
+def _normalize_service_vehicle_type_display(raw: str) -> str:
+    """Convierte valores legacy (p. ej. ``ServiceVehicleType.PICKUP_NO_DUMP``) a la etiqueta en español."""
+    s = (raw or "").strip()
+    if not s:
+        return ""
+    known_labels = {m.value for m in ServiceVehicleType}
+    if s in known_labels:
+        return s
+    tail = s.split(".")[-1].strip()
+    for m in ServiceVehicleType:
+        if m.name == tail:
+            return m.value
+    return s
 
 
 def _can_manage_vehicle_request(current_user: dict, request: dict) -> bool:
@@ -70,7 +102,7 @@ def serialize_request(
         origin=request["origin"],
         destination=request["destination"],
         contact=request.get("contact") or "",
-        service_vehicle_type=request.get("service_vehicle_type") or "",
+        service_vehicle_type=_normalize_service_vehicle_type_display(request.get("service_vehicle_type") or ""),
         purpose=request.get("purpose", "") or "",
         observations=request.get("observations", "") or "",
     )
@@ -80,9 +112,7 @@ def serialize_request(
 def list_vehicle_requests(store: StoreDependency, current_user: CurrentUserDependency):
     users_by_id = {user["id"]: user for user in store.list("users")}
     requests = store.list("vehicle_requests")
-    if not _sees_all_vehicle_requests(current_user):
-        uid = current_user["id"]
-        requests = [r for r in requests if r.get("requester_user_id") == uid]
+    requests = _filter_vehicle_requests_for_list(current_user, requests)
     return [serialize_request(request, users_by_id=users_by_id) for request in requests]
 
 
@@ -122,6 +152,11 @@ def create_vehicle_request(
     current_user: CurrentUserDependency,
     store: StoreDependency,
 ):
+    if not _can_create_vehicle_requests(current_user):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="No tienes permiso para crear solicitudes de vehículo.",
+        )
     requested_for_user = store.get("users", payload.requested_for_user_id)
     if not requested_for_user:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Usuario destino no encontrado.")
