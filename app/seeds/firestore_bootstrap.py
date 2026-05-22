@@ -14,7 +14,7 @@ if TYPE_CHECKING:
     from app.core.datastore import FirestoreStore, InMemoryStore
 
 # Incrementar cuando cambie el catálogo de roles/usuarios semilla (vuelve a sincronizar Firestore).
-CATALOG_SEED_VERSION = "nssc-catalog-2026-05-15-tablero-user-v1"
+CATALOG_SEED_VERSION = "nssc-catalog-2026-05-22-auxiliar-vehiculos-v1"
 _META_COLLECTION = "meta"
 _META_DOC_ID = "catalog_seed"
 
@@ -38,6 +38,21 @@ def _set_catalog_marker(store: FirestoreStore) -> None:
         store.update(_META_COLLECTION, _META_DOC_ID, {"version": CATALOG_SEED_VERSION})
     else:
         store.create(_META_COLLECTION, payload)
+
+
+def _ensure_auxiliar_vehiculos_role(store: FirestoreStore) -> None:
+    data = build_seed_data()
+    role = data["roles"]["role-auxiliar-vehiculos"]
+    existing = store.get("roles", role["id"])
+    if not existing:
+        store.create("roles", dict(role))
+        return
+    perms = set(existing.get("permissions") or [])
+    needed = set(role["permissions"])
+    if not needed.issubset(perms):
+        store.update("roles", role["id"], {"permissions": sorted(perms | needed)})
+    if existing.get("is_active") is not True:
+        store.update("roles", role["id"], {"is_active": True})
 
 
 def _ensure_tablero_dashboard_user(store: FirestoreStore) -> None:
@@ -89,8 +104,10 @@ def ensure_firestore_seed(store: InMemoryStore | FirestoreStore) -> None:
 
     marker = _catalog_marker(store)
     if marker and marker.get("version") == CATALOG_SEED_VERSION:
+        _ensure_auxiliar_vehiculos_role(store)
         _ensure_tablero_dashboard_user(store)
         return
 
     _sync_catalog_to_firestore(store)
+    _ensure_auxiliar_vehiculos_role(store)
     _ensure_tablero_dashboard_user(store)

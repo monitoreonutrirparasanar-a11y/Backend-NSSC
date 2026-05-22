@@ -42,6 +42,18 @@ def build_seed_data() -> dict[str, dict[str, dict]]:
             "permissions": [],
             "is_active": True,
         },
+        "role-auxiliar-vehiculos": {
+            "id": "role-auxiliar-vehiculos",
+            "name": "Auxiliar vehículos",
+            "code": "AUX_VEHICULOS",
+            "hierarchy_level": 2,
+            "description": (
+                "Consulta todas las solicitudes de vehículo y aplica baja lógica (soft delete). "
+                "Los datos no se eliminan del sistema."
+            ),
+            "permissions": ["vehicle_requests:delete"],
+            "is_active": True,
+        },
     }
 
     users: dict[str, dict] = {

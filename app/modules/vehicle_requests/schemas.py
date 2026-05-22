@@ -59,3 +59,7 @@ class VehicleRequestResponse(CamelModel):
     service_vehicle_type: str = ""
     purpose: str = ""
     observations: str = ""
+    is_deleted: bool = False
+    deleted_at: str = ""
+    deleted_by_user_id: str = ""
+    deleted_by_name: str = ""

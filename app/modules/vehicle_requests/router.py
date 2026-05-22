@@ -1,6 +1,6 @@
-from datetime import date
+from datetime import date, datetime, timezone
 
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, HTTPException, Query, status
 
 from app.core.datastore import FirestoreStore, InMemoryStore
 from app.core.dependencies import CurrentUserDependency, StoreDependency, get_role_or_404
@@ -23,8 +23,19 @@ def _contact_from_user(user: dict) -> str:
     return (user.get("phone") or "").strip()
 
 
+def _is_deleted(request: dict) -> bool:
+    return bool(request.get("is_deleted", False))
+
+
+def _can_delete_vehicle_requests(current_user: dict) -> bool:
+    perms = set(current_user["role"].get("permissions") or [])
+    return "vehicle_requests:delete" in perms
+
+
 def _sees_all_vehicle_requests(current_user: dict) -> bool:
-    """Administrador ve todas las solicitudes."""
+    """Administrador y auxiliar vehículos ven todas las solicitudes."""
+    if _can_delete_vehicle_requests(current_user):
+        return True
     role = current_user["role"]
     perms = set(role.get("permissions") or [])
     if "users:manage" in perms:
@@ -34,6 +45,15 @@ def _sees_all_vehicle_requests(current_user: dict) -> bool:
     if (role.get("name") or "").strip() == "Administrador":
         return True
     return False
+
+
+def _soft_delete_defaults() -> dict:
+    return {
+        "is_deleted": False,
+        "deleted_at": "",
+        "deleted_by_user_id": "",
+        "deleted_by_name": "",
+    }
 
 
 def _can_create_vehicle_requests(current_user: dict) -> bool:
@@ -105,14 +125,29 @@ def serialize_request(
         service_vehicle_type=_normalize_service_vehicle_type_display(request.get("service_vehicle_type") or ""),
         purpose=request.get("purpose", "") or "",
         observations=request.get("observations", "") or "",
+        is_deleted=_is_deleted(request),
+        deleted_at=request.get("deleted_at") or "",
+        deleted_by_user_id=request.get("deleted_by_user_id") or "",
+        deleted_by_name=request.get("deleted_by_name") or "",
     )
 
 
 @router.get("", response_model=list[VehicleRequestResponse])
-def list_vehicle_requests(store: StoreDependency, current_user: CurrentUserDependency):
+def list_vehicle_requests(
+    store: StoreDependency,
+    current_user: CurrentUserDependency,
+    include_deleted: bool = Query(default=False, alias="includeDeleted"),
+):
+    if include_deleted and not _can_delete_vehicle_requests(current_user):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="No tienes permiso para ver solicitudes dadas de baja.",
+        )
     users_by_id = {user["id"]: user for user in store.list("users")}
     requests = store.list("vehicle_requests")
     requests = _filter_vehicle_requests_for_list(current_user, requests)
+    if not include_deleted:
+        requests = [r for r in requests if not _is_deleted(r)]
     return [serialize_request(request, users_by_id=users_by_id) for request in requests]
 
 
@@ -194,6 +229,7 @@ def create_vehicle_request(
             "service_vehicle_type": str(payload.service_vehicle_type),
             "purpose": purpose,
             "observations": payload.observations,
+            **_soft_delete_defaults(),
         },
     )
     return serialize_request(vehicle_request, store=store)
@@ -239,17 +275,35 @@ def update_vehicle_request(
     return serialize_request(updated, store=store)
 
 
-@router.delete("/{request_id}", status_code=status.HTTP_403_FORBIDDEN)
+@router.delete("/{request_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_vehicle_request(
     request_id: str,
-    _current_user: CurrentUserDependency,
-    _store: StoreDependency,
+    current_user: CurrentUserDependency,
+    store: StoreDependency,
 ):
-    """Eliminación deshabilitada: las solicitudes solo se retiran manualmente en Firebase."""
-    raise HTTPException(
-        status_code=status.HTTP_403_FORBIDDEN,
-        detail=(
-            "Las solicitudes de vehículo no pueden eliminarse desde la aplicación. "
-            "Si debe retirar un registro, hágalo en la consola de Firebase."
-        ),
+    """Baja lógica (soft delete). No se borra el documento en Firestore."""
+    if not _can_delete_vehicle_requests(current_user):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="No tienes permiso para dar de baja solicitudes de vehículo.",
+        )
+
+    request = store.get("vehicle_requests", request_id)
+    if not request:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Solicitud no encontrada.")
+
+    if _is_deleted(request):
+        return None
+
+    deleted_at = datetime.now(timezone.utc).replace(microsecond=0).isoformat()
+    store.update(
+        "vehicle_requests",
+        request_id,
+        {
+            "is_deleted": True,
+            "deleted_at": deleted_at,
+            "deleted_by_user_id": current_user["id"],
+            "deleted_by_name": (current_user.get("full_name") or "").strip(),
+        },
     )
+    return None

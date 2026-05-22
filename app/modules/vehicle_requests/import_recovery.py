@@ -238,6 +238,10 @@ def row_to_document(row: dict[str, str], users: list[dict], by_norm: dict[str, d
         "service_vehicle_type": normalize_service_vehicle_type_import(row.get("service_vehicle_type", "")),
         "purpose": "Solicitud de vehículo",
         "observations": (row.get("observations") or "").strip(),
+        "is_deleted": False,
+        "deleted_at": "",
+        "deleted_by_user_id": "",
+        "deleted_by_name": "",
     }
     if not document["destination"]:
         return None, f"Destino vacío en fila ID «{doc_id}»"
